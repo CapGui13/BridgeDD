@@ -273,8 +273,12 @@ test("user's screenshot deal: visible N/S card content centered on compass",{
    ].map(row=>row.join("."));
    window.fillFormWithTestData(deal);
    window.dispatchEvent(new CustomEvent("bridge:deal-imported",{detail:{source:"test"}}));
+   document.getElementById("coach-level").value="4";
+   document.getElementById("coach-strain").value="S";
+   document.getElementById("coach-seat").value="south";
    document.getElementById("coach-start").click();
   });
+  await page.waitForFunction(()=>document.body.dataset.bridgeStage==="play" && !!window.playState && document.querySelectorAll(".hand-card").length>=52);
   for(const width of [320,375,414]){
    await page.setViewportSize({width,height:667});
    await page.waitForTimeout(120);
@@ -282,12 +286,17 @@ test("user's screenshot deal: visible N/S card content centered on compass",{
     const rect=sel=>document.querySelector(sel).getBoundingClientRect();
     const north=rect(".grid-item.hand-north"),south=rect(".grid-item.hand-south"),
       compass=rect(".bridge-compass"),body=document.documentElement;
-    const symbols=["north","south"].flatMap(seat=>
-      [...document.querySelectorAll(".grid-item.hand-"+seat+
-        " .hand-suit > :is(spade-suit,heart-suit,diamond-suit,club-suit)")]);
+    // Measure rendered suit rows and their actual card buttons. Upstream
+    // DDS may change the suit glyph tag or wrap it in another element.
+    // The row begins at the suit glyph; do not measure the whole hand.
+    const rows=["north","south"].flatMap(seat=>
+      [...document.querySelectorAll(".grid-item.hand-"+seat+" .hand-suit")]);
     const buttons=["north","south"].flatMap(seat=>
       [...document.querySelectorAll(".grid-item.hand-"+seat+" .hand-card")]);
-    const left=Math.min(...symbols.map(x=>x.getBoundingClientRect().left));
+    if(rows.length!==8||buttons.length!==26||
+       rows.some(x=>x.getBoundingClientRect().height<=0))
+      throw Error("Expected eight visible suit rows and 26 cards, got "+rows.length+"/"+buttons.length);
+    const left=Math.min(...rows.map(x=>x.getBoundingClientRect().left));
     const right=Math.max(...buttons.map(x=>x.getBoundingClientRect().right));
     const cx=compass.x+compass.width/2;
     return {left,right,cx,contentCenter:(left+right)/2,
@@ -614,7 +623,7 @@ test("V51: build marker and partial OCR progress remain available for iPhone dia
  const fs=require("node:fs");
  const index=fs.readFileSync("docs/index.html","utf8");
  const importScript=fs.readFileSync("docs/ffb_import.js","utf8");
- assert.ok(index.includes("ffb_import.js?v=contract-v51"));
+ assert.ok(index.includes("ffb_import.js?v=dark-v53"));
  assert.ok(index.includes("coach.js?v=mobile-v52"));
  assert.ok(fs.readFileSync("docs/coach.js","utf8").includes('id="bridge-app-version">V51'));
  assert.ok(importScript.includes("if(done%4===0)showProvisional"));
