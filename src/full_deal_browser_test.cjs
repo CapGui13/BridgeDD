@@ -273,8 +273,12 @@ test("user's screenshot deal: visible N/S card content centered on compass",{
    ].map(row=>row.join("."));
    window.fillFormWithTestData(deal);
    window.dispatchEvent(new CustomEvent("bridge:deal-imported",{detail:{source:"test"}}));
+   document.getElementById("coach-level").value="4";
+   document.getElementById("coach-strain").value="S";
+   document.getElementById("coach-seat").value="south";
    document.getElementById("coach-start").click();
   });
+  await page.waitForFunction(()=>document.body.dataset.bridgeStage==="play" && !!window.playState && document.querySelectorAll(".hand-card").length>=52);
   for(const width of [320,375,414]){
    await page.setViewportSize({width,height:667});
    await page.waitForTimeout(120);
@@ -614,7 +618,7 @@ test("V51: build marker and partial OCR progress remain available for iPhone dia
  const fs=require("node:fs");
  const index=fs.readFileSync("docs/index.html","utf8");
  const importScript=fs.readFileSync("docs/ffb_import.js","utf8");
- assert.ok(index.includes("ffb_import.js?v=contract-v51"));
+ assert.ok(index.includes("ffb_import.js?v=dark-v53"));
  assert.ok(index.includes("coach.js?v=mobile-v52"));
  assert.ok(fs.readFileSync("docs/coach.js","utf8").includes('id="bridge-app-version">V51'));
  assert.ok(importScript.includes("if(done%4===0)showProvisional"));
