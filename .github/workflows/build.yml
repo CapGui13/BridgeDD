@@ -5,6 +5,11 @@ on:
     paths:
       - "src/**"
       - ".github/workflows/build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: true
+          persist-credentials: ${{ github.event_name != 'pull_request' }}
       - name: Télécharger DDS Web et construire Bridge DD
         shell: bash
         run: |
@@ -123,6 +128,7 @@ jobs:
           kill "$SERVER_PID" 2>/dev/null || true
           trap - EXIT
       - name: Publier uniquement le dossier BridgeDD
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set -euo pipefail
