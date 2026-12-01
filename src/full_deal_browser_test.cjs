@@ -286,12 +286,17 @@ test("user's screenshot deal: visible N/S card content centered on compass",{
     const rect=sel=>document.querySelector(sel).getBoundingClientRect();
     const north=rect(".grid-item.hand-north"),south=rect(".grid-item.hand-south"),
       compass=rect(".bridge-compass"),body=document.documentElement;
-    const symbols=["north","south"].flatMap(seat=>
-      [...document.querySelectorAll(".grid-item.hand-"+seat+
-        " .hand-suit > :is(spade-suit,heart-suit,diamond-suit,club-suit)")]);
+    // Measure rendered suit rows and their actual card buttons. Upstream
+    // DDS may change the suit glyph tag or wrap it in another element.
+    // The row begins at the suit glyph; do not measure the whole hand.
+    const rows=["north","south"].flatMap(seat=>
+      [...document.querySelectorAll(".grid-item.hand-"+seat+" .hand-suit")]);
     const buttons=["north","south"].flatMap(seat=>
       [...document.querySelectorAll(".grid-item.hand-"+seat+" .hand-card")]);
-    const left=Math.min(...symbols.map(x=>x.getBoundingClientRect().left));
+    if(rows.length!==8||buttons.length!==26||
+       rows.some(x=>x.getBoundingClientRect().height<=0))
+      throw Error("Expected eight visible suit rows and 26 cards, got "+rows.length+"/"+buttons.length);
+    const left=Math.min(...rows.map(x=>x.getBoundingClientRect().left));
     const right=Math.max(...buttons.map(x=>x.getBoundingClientRect().right));
     const cx=compass.x+compass.width/2;
     return {left,right,cx,contentCenter:(left+right)/2,
