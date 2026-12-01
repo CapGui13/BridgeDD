@@ -1061,6 +1061,84 @@ async function readFFB(source,headers,generation){
       :"Reconnaissance incertaine : vérifie les cartes avant de poursuivre.")
     :"")};
 }
+
+/* Dark diagram OCR: turn light ranks into black ink, exclude coloured
+   suit icons and point badges, and reuse the local Tesseract worker. */
+function darkInkCanvas(source,rect){
+ if(rect.w<=0||rect.h<=0)throw new Error("Cadrage du diagramme sombre invalide.");
+ const raw=document.createElement("canvas");
+ raw.width=rect.w;raw.height=rect.h;
+ const ctx=raw.getContext("2d",{willReadFrequently:true});
+ ctx.drawImage(source,rect.x,rect.y,rect.w,rect.h,0,0,rect.w,rect.h);
+ const pixels=ctx.getImageData(0,0,rect.w,rect.h);
+ for(let j=0;j<pixels.data.length;j+=4){
+  const g=.299*pixels.data[j]+.587*pixels.data[j+1]+.114*pixels.data[j+2];
+  const ink=Math.max(0,Math.min(255,(190-g)*255/145));
+  pixels.data[j]=pixels.data[j+1]=pixels.data[j+2]=ink;
+  pixels.data[j+3]=255;
+ }
+ ctx.putImageData(pixels,0,0);
+ const out=document.createElement("canvas");
+ out.width=raw.width*3+30;out.height=raw.height*3+30;
+ const paper=out.getContext("2d");
+ paper.fillStyle="white";paper.fillRect(0,0,out.width,out.height);
+ paper.imageSmoothingEnabled=true;paper.imageSmoothingQuality="high";
+ paper.drawImage(raw,15,15,raw.width*3,raw.height*3);
+ return out;
+}
+async function readDarkDiagram(source,panels,generation){
+ await addScript();ensureCurrent(generation);
+ if(!window.Tesseract)throw new Error("Moteur de reconnaissance non disponible.");
+ const detected=P.empty();let worker=null,done=0;
+ try{
+  worker=await window.Tesseract.createWorker("eng",1,{
+   workerPath:workerPath("worker.min.js"),corePath:workerPath("core"),
+   langPath:workerPath("lang"),workerBlobURL:false
+  });
+  ensureCurrent(generation);
+  await worker.setParameters({tessedit_char_whitelist:"ARDVJQKT0123456789",
+   tessedit_pageseg_mode:"7",preserve_interword_spaces:"1"});
+  for(const panel of panels)for(let row=0;row<4;row++){
+   ensureCurrent(generation);
+   const rect=P.cropDarkRow(panel,row,source.width,source.height);
+   const answer=await worker.recognize(darkInkCanvas(source,rect));
+   ensureCurrent(generation);
+   const parsed=P.orderInfo(answer.data?.text,true);
+   if(parsed.valid){
+    detected[panel.seat][suitOrder[row]]=parsed.value;
+    if(parsed.outOfOrder)orderWarnings.push({seat:panel.seat,suit:suitOrder[row]});
+   }
+   done++;
+   if(done%4===0){
+    hands=P.orderedHands(detected);repaintForm();
+   }
+   setStatus("Diagramme sombre : "+done+"/16 lignes lues · "+P.validate(detected).total+"/52 cartes.");
+  }
+  // Optional board number, in the header above the north panel.
+  const north=panels.find(p=>p.seat==="north"),west=panels.find(p=>p.seat==="west");
+  const x=Math.max(0,Math.round(west.x-west.w*.03));
+  const y=Math.max(0,Math.round(north.y-north.h*.48));
+  const right=Math.min(source.width,Math.round(west.x+west.w*.86));
+  const bottom=Math.min(source.height,Math.round(north.y-north.h*.20));
+  if(right>x&&bottom>y&&window.BridgeFFBBoard){
+   try{
+    await worker.setParameters({tessedit_char_whitelist:"DONNEdonne0123456789",
+     tessedit_pageseg_mode:"7"});
+    const answer=await worker.recognize(darkInkCanvas(source,{x,y,w:right-x,h:bottom-y}));
+    ensureCurrent(generation);
+    const match=String(answer.data?.text||"").match(/donne\s*(\d{1,2})\b/i);
+    if(match&&Number(answer.data?.confidence)>=40)
+     applyDetectedBoard(window.BridgeFFBBoard.forBoard(Number(match[1])));
+   }catch(err){ensureCurrent(generation);}
+  }
+ }catch(err){
+  ensureCurrent(generation);
+  if(!P.validate(detected).total)throw err;
+  setStatus("Lecture interrompue : vérifie les cartes déjà reconnues.");
+ }finally{if(worker)await worker.terminate();}
+ return {hands:detected,requiresReview:true,reason:"Diagramme sombre : vérifie les cartes."};
+}
+
 async function handleFile(file) {
  if(!file)return;
  // Si une image est sélectionnée pendant une autre lecture, seule
@@ -1094,6 +1172,12 @@ async function handleFile(file) {
   imageUrl=URL.createObjectURL(file);
   $("ffb-preview-image").src=imageUrl;
   $("ffb-image-details").hidden=false;
+  const darkPanels=P.detectDarkPanels?.(pixels)||[];
+  let reading;
+  if(darkPanels.length===4){
+   setStatus("Diagramme sombre détecté : lecture des quatre mains…");
+   reading=await readDarkDiagram(canvas,darkPanels,generation);
+  }else{
   let headers=P.detectFFBHeaders(pixels);
   const suitMarkers=window.BridgeSuitLocator?.detect(pixels)||[];
   if(headers.length!==4){
@@ -1117,7 +1201,8 @@ async function handleFile(file) {
     canvas.width+" × "+canvas.height+
     ". Ouvre « Voir la capture » pour vérifier le cadrage.");
   }
-  const reading=await readFFB(canvas,headers,generation);
+  reading=await readFFB(canvas,headers,generation);
+  }
   ensureCurrent(generation);
   hands=P.orderedHands(reading.hands);
   const inferred=P.completeFourthHand(hands);

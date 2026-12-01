@@ -285,7 +285,61 @@ function cropForRowRetry(header,row,imWidth,imHeight,direction=0){
  const y1=Math.max(y0,Math.min(imHeight,base.y+base.h+pad+shift));
  return {...base,y:y0,h:y1-y0};
 }
-const api={seats,suits,ranks,normalize,orderInfo,orderedHands,toFrench,empty,validate,completeFourthHand,sameDistribution,detectGreenHeaders,detectFFBHeaders,cropForRow,cropForRowRetry};
+
+/* Dark four-hand diagram: locate neutral charcoal cards, not the legacy
+   coloured FFB banners. Only accept four geometrically consistent panels. */
+function detectDarkPanels(image){
+ const {width:w,height:h,data}=image;
+ if(w<240||h<300||!data||data.length<w*h*4||w*h>14000000)return [];
+ const mask=new Uint8Array(w*h),queue=new Int32Array(w*h),parts=[];
+ for(let k=0,j=0;k<mask.length;k++,j+=4){
+  const lo=Math.min(data[j],data[j+1],data[j+2]);
+  const hi=Math.max(data[j],data[j+1],data[j+2]);
+  if(lo>=23&&hi<=48&&hi-lo<=12)mask[k]=1;
+ }
+ for(let start=0;start<mask.length;start++){
+  if(!mask[start])continue;
+  let head=0,tail=1,x0=w,x1=-1,y0=h,y1=-1;
+  queue[0]=start;mask[start]=0;
+  while(head<tail){
+   const k=queue[head++],y=Math.floor(k/w),x=k-y*w;
+   x0=Math.min(x0,x);x1=Math.max(x1,x);
+   y0=Math.min(y0,y);y1=Math.max(y1,y);
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    if(!dx&&!dy)continue;
+    const nx=x+dx,ny=y+dy;if(nx<0||nx>=w||ny<0||ny>=h)continue;
+    const q=ny*w+nx;if(mask[q]){mask[q]=0;queue[tail++]=q;}
+   }
+  }
+  const bw=x1-x0+1,bh=y1-y0+1;
+  if(bw>=w*.16&&bw<=w*.48&&bh/bw>=.78&&bh/bw<=1.55&&tail>=bw*bh*.60)
+   parts.push({x:x0,y:y0,w:bw,h:bh,cx:x0+bw/2,cy:y0+bh/2});
+ }
+ const close=(a,b)=>Math.abs(a.w-b.w)<a.w*.14&&Math.abs(a.h-b.h)<a.h*.14;
+ const solutions=[];
+ for(const west of parts)for(const east of parts){
+  if(east.cx-west.cx<west.w*1.05||east.cx-west.cx>west.w*2.1||
+     !close(west,east)||Math.abs(west.cy-east.cy)>west.h*.10)continue;
+  const cx=(west.cx+east.cx)/2,cy=(west.cy+east.cy)/2;
+  for(const north of parts)for(const south of parts){
+   if(!close(west,north)||!close(west,south)||
+      Math.abs(north.cx-cx)>west.w*.13||Math.abs(south.cx-cx)>west.w*.13||
+      cy-north.cy<west.h*.85||cy-north.cy>west.h*1.5||
+      south.cy-cy<west.h*.85||south.cy-cy>west.h*1.5||
+      Math.abs(cy-north.cy-(south.cy-cy))>west.h*.18)continue;
+   solutions.push([north,west,east,south].map((panel,index)=>({...panel,seat:["north","west","east","south"][index]})));
+  }
+ }
+ return solutions.length===1?solutions[0]:[];
+}
+function cropDarkRow(panel,row,imWidth,imHeight){
+ const {x,y,w,h}=panel,cy=y+h*(.24+.17*row);
+ const x0=Math.max(0,Math.round(x+w*.245)),x1=Math.min(imWidth,Math.round(x+w*.97));
+ const y0=Math.max(0,Math.round(cy-h*.073)),y1=Math.min(imHeight,Math.round(cy+h*.073));
+ return {x:x0,y:y0,w:Math.max(0,x1-x0),h:Math.max(0,y1-y0)};
+}
+
+const api={detectDarkPanels,cropDarkRow,seats,suits,ranks,normalize,orderInfo,orderedHands,toFrench,empty,validate,completeFourthHand,sameDistribution,detectGreenHeaders,detectFFBHeaders,cropForRow,cropForRowRetry};
 root.BridgeFFB=api;
 if(typeof module==="object"&&module.exports)module.exports=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

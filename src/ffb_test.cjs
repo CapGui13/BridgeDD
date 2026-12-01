@@ -430,3 +430,36 @@ test("V42: refuse invented player geometry without two reliable green anchors",(
  }
  assert.deepEqual(p.detectFFBHeaders({width:w,height:h,data}),[]);
 });
+
+test("Dark diagram geometry from board 9: four panels and sixteen rank crops",()=>{
+ const width=750,height=1334,data=new Uint8ClampedArray(width*height*4);
+ const paint=(x,y,w,h,r,g,b)=>{
+  for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++){
+   const j=(yy*width+xx)*4;data[j]=r;data[j+1]=g;data[j+2]=b;data[j+3]=255;
+  }
+ };
+ paint(0,0,width,height,18,18,18);
+ paint(32,342,686,929,24,80,48);
+ const panels=[[244,365,263,285],[56,664,263,285],[431,664,264,284],[244,962,263,285]];
+ for(const [x,y,w,h] of panels)paint(x,y,w,h,30,30,30);
+ const found=p.detectDarkPanels({width,height,data});
+ assert.deepEqual(found.map(a=>[a.seat,a.x,a.y,a.w,a.h]),
+  panels.map((a,i)=>[["north","west","east","south"][i],...a]));
+ for(const panel of found){
+  const boxes=[0,1,2,3].map(row=>p.cropDarkRow(panel,row,width,height));
+  for(let row=0;row<4;row++){
+   assert.ok(boxes[row].x>panel.x+panel.w*.20);
+   assert.ok(boxes[row].x+boxes[row].w<panel.x+panel.w);
+   if(row>0)assert.ok(boxes[row].y>boxes[row-1].y+boxes[row-1].h);
+  }
+ }
+ const ranks=[
+  ["V2","A8","976","R109832"],["A864","R106","AR1043","5"],
+  ["RD103","V754","D","AV74"],["975","D932","V852","D6"]
+ ];
+ const hands=p.empty();
+ found.forEach((a,i)=>p.suits.forEach((s,j)=>hands[a.seat][s]=p.normalize(ranks[i][j],true).value));
+ assert.equal(p.validate(hands).complete,true);
+ paint(244,962,263,285,24,80,48);
+ assert.deepEqual(p.detectDarkPanels({width,height,data}),[]);
+});
