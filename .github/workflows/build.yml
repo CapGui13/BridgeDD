@@ -26,7 +26,7 @@ jobs:
           set -euo pipefail
           git clone --quiet --depth=1 --branch develop https://github.com/dds-bridge/dds.git /tmp/bridge-dds
           mkdir -p docs
-          for f in dds_web.html dds_web.css dds_web.js dds_web_core.js dds_web_deal_import.js dds_web_play.js dds_web_sample_deals.js dds_web_solve.js coi-serviceworker.js; do
+          for f in dds_web.html dds_web.css dds_web.js dds_web_core.js dds_web_deal_import.js dds_web_pdf_import.js dds_web_play.js dds_web_sample_deals.js dds_web_solve.js coi-serviceworker.js; do
             cp "/tmp/bridge-dds/web/$f" "docs/$f"
           done
           for f in dds_web_wasm.js dds_web_wasm_bin.js; do
@@ -99,6 +99,8 @@ jobs:
           node --check docs/coach_rules.js
           node --test src/coach_color_test.cjs
           node --check docs/dds_web_play.js
+          test -s docs/dds_web_pdf_import.js
+          node --check docs/dds_web_pdf_import.js
           ! grep -q "coach_keyboard.js" docs/index.html
           test -s docs/index.html
           test -s docs/dds_web_wasm_bin.js
